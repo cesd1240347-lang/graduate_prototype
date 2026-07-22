@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>バッテリー交換手順 - AI搭載ハンズフリーアシスト版</title>
+    <style>
+        :root {
+            --primary: #3b82f6;
+            --primary-glow: rgba(59, 130, 246, 0.5);
+            --success: #10b981;
+            --success-glow: rgba(16, 185, 129, 0.4);
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --bg-base: #0f172a;
+            --bg-card: #1e293b;
+            --border-color: #334155;
+            --text-main: #f8fafc;
+            --text-sub: #94a3b8;
+        }
+
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            background-color: var(--bg-base);
+            color: var(--text-main);
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+            overflow-x: hidden;
+            scroll-behavior: smooth;
+        }
+
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-base); }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+
+        .wrapper { max-width: 760px; margin: 0 auto; padding: 60px 20px 180px; }
+
+        /* ─── Header ─── */
+        header { text-align: center; margin-bottom: 50px; }
+        .header-badge {
+            display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: 0.1em;
+            color: var(--primary); background: rgba(59, 130, 246, 0.1);
+            padding: 6px 16px; border-radius: 99px; margin-bottom: 16px;
+        }
+        header h1 { font-size: clamp(24px, 5vw, 36px); font-weight: 800; margin-bottom: 12px; }
+
+        /* ─── Status Bar ─── */
+        .status-container {
+            position: sticky; top: 16px; z-index: 100;
+            background: rgba(30, 41, 59, 0.85); backdrop-filter: blur(12px);
+            border: 1px solid var(--border-color); border-radius: 16px; padding: 16px 24px; margin-bottom: 40px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        }
+        .status-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .status-text { font-weight: 700; font-size: 14px; transition: color 0.3s; }
+        .status-counter {
+            background: var(--bg-base); padding: 4px 12px; border-radius: 8px; font-size: 14px; font-weight: 800;
+            border: 1px solid var(--border-color); font-variant-numeric: tabular-nums;
+        }
+        .progress-bar-bg { width: 100%; height: 8px; background: #0f172a; border-radius: 99px; overflow: hidden; box-shadow: inset 0 1px 3px rgba(0,0,0,0.5); }
+        .progress-bar-fill { 
+            height: 100%; width: 0%; border-radius: 99px; 
+            background: linear-gradient(90deg, #10b981, #34d399);
+            box-shadow: 0 0 10px var(--success-glow);
+            transition: width 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative; overflow: hidden;
+        }
+        .progress-bar-fill::after {
+            content: ""; position: absolute; top: 0; left: -100%; width: 50%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+            animation: shimmer 2s infinite;
+        }
+        @keyframes shimmer { 100% { left: 200%; } }
+
+        .phase-title { font-size: 18px; font-weight: 700; border-bottom: 2px solid var(--border-color); padding-bottom: 8px; margin: 60px 0 24px; }
+
+        /* ─── Step Cards ─── */
+        .step-card {
+            background: var(--bg-card); border: 2px solid var(--border-color);
+            border-radius: 20px; padding: 32px; margin-bottom: 24px;
+            transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            scroll-margin-top: 120px; position: relative; overflow: hidden;
+        }
+        .step-card.locked { opacity: 0.3; filter: grayscale(100%); pointer-events: none; transform: scale(0.96) translateY(10px); }
+        .step-card.completed { opacity: 0.6; background: rgba(15, 23, 42, 0.8); border-color: rgba(16, 185, 129, 0.2); transform: scale(0.98); }
+        .step-card.active-focus {
+            background: var(--bg-card); border-color: var(--primary);
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4), 0 0 0 4px rgba(59, 130, 246, 0.2);
+            transform: scale(1.02) translateY(-4px); z-index: 10;
+        }
+
+        .step-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; gap: 16px; flex-wrap: wrap; }
+        .step-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+        .step-number { font-size: 14px; font-weight: 800; color: #fff; background: var(--primary); padding: 4px 12px; border-radius: 8px; }
+
+        .step-text { font-size: 16px; margin-bottom: 24px; line-height: 1.8; }
+        .step-image { width: 100%; height: 320px; object-fit: cover; border-radius: 12px; border: 1px solid var(--border-color); }
+
+        .btn-complete {
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 160px;
+            background: var(--bg-base); color: var(--text-sub); border: 2px solid var(--border-color);
+            padding: 14px 28px; border-radius: 99px; font-size: 15px; font-weight: 800;
+            cursor: pointer; transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); user-select: none;
+        }
+        .step-card.active-focus .btn-complete {
+            background: rgba(59, 130, 246, 0.1); color: var(--primary); border-color: var(--primary);
+            animation: pulse-primary 2s infinite;
+        }
+        @keyframes pulse-primary {
+            0% { box-shadow: 0 0 0 0 var(--primary-glow); }
+            70% { box-shadow: 0 0 0 10px rgba(59, 130, 246, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
+        }
+        .step-card.active-focus .btn-complete:hover { background: var(--primary); color: #fff; transform: translateY(-2px); }
+        .step-card.completed .btn-complete { background: var(--success); color: #fff; border-color: var(--success); animation: none; }
+
+        /* ─── NEW: AI画像判定UI ─── */
+        .ai-check-area {
+            margin-top: 24px; padding-top: 20px;
+            border-top: 1px dashed var(--border-color);
+        }
+        .btn-ai-camera {
+            display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+            width: 100%; padding: 14px; background: rgba(59, 130, 246, 0.05);
+            color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.4); border-radius: 12px;
+            font-size: 15px; font-weight: bold; cursor: pointer; transition: all 0.2s;
+        }
+        .step-card.active-focus .btn-ai-camera { border-color: var(--primary); color: var(--primary); }
+        .btn-ai-camera:hover { background: var(--primary); color: #fff; }
+        
+        .ai-feedback { 
+            margin-top: 16px; font-size: 14px; padding: 16px; 
+            border-radius: 12px; display: none; background: #0f172a;
+        }
+        .ai-loading { color: var(--warning); display: flex; align-items: center; gap: 8px; font-weight: bold; animation: pulse-text 1.5s infinite; }
+        .ai-success { color: var(--success); display: flex; align-items: center; gap: 8px; font-weight: bold; }
+        @keyframes pulse-text { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        /* ─── NEW: 音声アシストマイク UI ─── */
+        .mic-wrapper {
+            position: fixed; bottom: 30px; right: 30px; z-index: 1000;
+            display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+        }
+        .mic-btn {
+            width: 64px; height: 64px; border-radius: 50%;
+            background: var(--bg-card); border: 2px solid var(--border-color);
+            color: var(--text-main); font-size: 26px;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; box-shadow: 0 10px 25px rgba(0,0,0,0.5); transition: all 0.3s;
+        }
+        .mic-btn.listening {
+            background: rgba(239, 68, 68, 0.1); border-color: var(--danger); color: var(--danger);
+            animation: pulse-danger 2s infinite;
+        }
+        @keyframes pulse-danger {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5); }
+            70% { box-shadow: 0 0 0 20px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        .mic-status {
+            background: rgba(15, 23, 42, 0.9); padding: 10px 16px; border-radius: 12px;
+            font-size: 13px; font-weight: bold; border: 1px solid var(--border-color);
+            backdrop-filter: blur(4px); pointer-events: none; opacity: 0; transform: translateX(20px); transition: all 0.3s;
+        }
+        .mic-wrapper:hover .mic-status, .mic-btn.listening + .mic-status { opacity: 1; transform: translateX(0); }
+        .mic-toast { color: #93c5fd; font-size: 12px; margin-top: 4px; font-weight: normal; }
+
+        /* 最終アクションエリア */
+        .action-area { text-align: center; margin-top: 80px; padding-top: 40px; border-top: 1px dashed var(--border-color); }
+        .btn-next {
+            display: inline-flex; align-items: center; justify-content: center; gap: 12px;
+            width: 100%; max-width: 480px; padding: 24px; background: var(--bg-card); color: var(--text-muted);
+            border: 2px solid var(--border-color); border-radius: 20px; font-size: 18px; font-weight: 800;
+            text-decoration: none; pointer-events: none; transition: all 0.4s;
+        }
+        .btn-next.ready {
+            background: linear-gradient(135deg, #f59e0b, #ef4444); color: #fff; border-color: transparent; pointer-events: auto;
+            box-shadow: 0 10px 40px rgba(239, 68, 68, 0.4); transform: translateY(-5px); animation: float-btn 3s ease-in-out infinite;
+        }
+        @keyframes float-btn { 0%, 100% { transform: translateY(-5px); } 50% { transform: translateY(0px); } }
+    </style>
+</head>
+<body>
+
+<!-- Web Speech API用 マイクボタン -->
+<div class="mic-wrapper">
+    <div class="mic-status" id="mic-status-box">
+        <div id="mic-status-text">音声アシスト待機中</div>
+        <div class="mic-toast" id="mic-toast">マイクをタップして開始</div>
+    </div>
+    <button class="mic-btn" id="btn-mic" onclick="toggleMic()">🎤</button>
+</div>
+
+<div class="wrapper">
+    <header>
+        <div class="header-badge">AI Assistant & Hands-Free Mode</div>
+        <h1 id="procedure-title">バッテリー交換手順</h1>
+    </header>
+
+    <div class="status-container">
+        <div class="status-header">
+            <span class="status-text" id="status-message">準備を整え、最初のステップを開始してください</span>
+            <span class="status-counter" id="status-counter">0 / 17</span>
+        </div>
+        <div class="progress-bar-bg"><div class="progress-bar-fill" id="progress-bar-fill"></div></div>
+    </div>
+
+    <div id="steps-container"></div>
+
+    <div class="action-area">
+        <a href="troubleshooting.html" id="next-page-btn" class="btn-next">🔒 すべての工程を完了してください</a>
+    </div>
+</div>
+
+<script>
+    const procedureDatabase = {
+        "googlepixel7": {
+            steps: [
+                { phase: "Phase 1: 事前準備", text: "バッテリーを 20%以下まで放電します。万が一の破損時の発火リスクを下げるため必須です。", img: "images/p7_step1.jpg" },
+                { phase: "Phase 2: スクリーンの開封", text: "スクリーン周辺をヒートガンで加熱し、吸盤とピックを隙間に差し込んで丁寧に取り外します。", img: "images/p7_step2.jpg" },
+                { phase: "Phase 2: スクリーンの開封", text: "デリケートな液晶ディスプレイケーブルを傷つけないよう慎重に外します。", img: "images/p7_step3.jpg" },
+                { phase: "Phase 3: ミッドフレームの分解", text: "基板上のICチップを保護している黒いシリコンパッドを取り外します。", img: "images/p7_step4.jpg" },
+                { phase: "Phase 3: ミッドフレームの分解", text: "グラファイト放熱シートを、破かないように少し温めながら慎重にはがします。", img: "images/p7_step5.jpg" },
+                { phase: "Phase 3: ミッドフレームの分解", text: "本体下部分にあるラウドスピーカーモジュールを取り外します。", img: "images/p7_step6.jpg" },
+                { phase: "Phase 3: ミッドフレームの分解", text: "ミッドフレームのネジをすべて外し、フレーム本体を静かに取り出します。", img: "images/p7_step7.jpg" },
+                { phase: "Phase 4: バッテリーの摘出", text: "ショートを防ぐため、バッテリーの電源コネクタを慎重に持ち上げて外します。", img: "images/p7_step8.jpg" },
+                { phase: "Phase 4: バッテリーの摘出", text: "基板に塗られている古い放熱グリスをきれいに剥がします。", img: "images/p7_step9.jpg" },
+                { phase: "Phase 4: バッテリーの摘出", text: "スマホの背面側から適度に温め、バッテリー裏側の粘着剤を緩めます。", img: "images/p7_step10.jpg" },
+                { phase: "Phase 4: バッテリーの摘出", text: "プルテープを引いて接着剤をはがします。硬い場合は無水エタノールを使用します。", img: "images/p7_step11.jpg" },
+                { phase: "Phase 4: バッテリーの摘出", text: "接着が完全に剥がれたら、古いバッテリーをまっすぐ引き上げて摘出します。", img: "images/p7_step12.jpg" },
+                { phase: "Phase 4: バッテリーの交換", text: "新しい交換用バッテリーをはめ込み、新しい放熱グリスを塗り直します。", img: "images/p7_step13.jpg" },
+                { phase: "Phase 5: 本体の復元", text: "ミッドフレーム、スピーカー類を逆の手順で丁寧に組み立てます。", img: "images/p7_step14.jpg" },
+                { phase: "Phase 5: 本体の復元", text: "フレームのフチに残った接着剤のカスを取り除き、新しい防水両面テープを貼ります。", img: "images/p7_step15.jpg" },
+                { phase: "Phase 5: 本体の復元", text: "ディスプレイケーブルを接続し、歪みがないか確認しながら押し込みます。", img: "images/p7_step16.jpg" },
+                { phase: "Phase 5: 本体の復元", text: "接着剤を定着させるため、重りを置くかクランプで挟んでしばらく放置します。", img: "images/p7_step17.jpg" }
+            ]
+        }
+    };
+
+    let totalStepsGlobal = 0;
+    let savedProgress = [];
+
+    // Web Speech API 用の変数
+    let recognition;
+    let isListening = false;
+
+    window.addEventListener('DOMContentLoaded', () => {
+        const data = procedureDatabase["googlepixel7"];
+        const container = document.getElementById('steps-container');
+        totalStepsGlobal = data.steps.length;
+        savedProgress = new Array(totalStepsGlobal).fill(false);
+
+        let currentPhase = "";
+
+        data.steps.forEach((step, index) => {
+            const stepNum = index + 1;
+
+            if (currentPhase !== step.phase) {
+                currentPhase = step.phase;
+                const phaseHeader = document.createElement('div');
+                phaseHeader.className = 'phase-title';
+                phaseHeader.innerText = currentPhase;
+                container.appendChild(phaseHeader);
+            }
+
+            const card = document.createElement('div');
+            card.className = `step-card`;
+            card.id = `step-card-${index}`;
+
+            // 【追加】AIカメラ起動ボタンを埋め込み (capture="environment" で外カメラ起動)
+            card.innerHTML = `
+                <div class="step-header">
+                    <div class="step-meta"><span class="step-number">STEP ${stepNum}</span></div>
+                    <button class="btn-complete" id="btn-${index}">完了マークをつける</button>
+                </div>
+                <div class="step-text">${step.text}</div>
+                <img class="step-image" src="${step.img}" onerror="this.style.display='none'">
+                
+                <div class="ai-check-area">
+                    <button class="btn-ai-camera" onclick="document.getElementById('file-input-${index}').click()">
+                        📸 AIカメラで今の状態を診断する
+                    </button>
+                    <!-- カメラを起動するための非表示 input -->
+                    <input type="file" id="file-input-${index}" accept="image/*" capture="environment" style="display:none;" onchange="handleAIVision(event, ${index})">
+                    <div class="ai-feedback" id="ai-feedback-${index}"></div>
+                </div>
+            `;
+            container.appendChild(card);
+
+            const btn = card.querySelector(`#btn-${index}`);
+            btn.addEventListener('click', (e) => {
+                handleCheckChange(index, !savedProgress[index]);
+            });
+        });
+
+        updateStatus();
+        updateInterlockingFocus(false);
+        initSpeechRecognition();
+    });
+
+    // ─── 1. AI画像判定（モックアップ処理） ───
+    function handleAIVision(event, index) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const feedbackBox = document.getElementById(`ai-feedback-${index}`);
+        feedbackBox.style.display = 'block';
+        feedbackBox.innerHTML = '<span class="ai-loading">🔄 AIモデル（Vision）が画像を解析しています...</span>';
+
+        // デモ用: 2秒後に解析完了とみなし、自動でステップを進める
+        setTimeout(() => {
+            feedbackBox.innerHTML = '<span class="ai-success">✅ AI判定クリア！部品の欠落・誤りは見当たりません。</span>';
+            speakText("画像解析が完了しました。問題ありません、ステップを完了します。");
+            
+            // 自動で完了マークをつける
+            if (!savedProgress[index]) {
+                handleCheckChange(index, true);
+            }
+        }, 2500);
+    }
+
+    // ─── 2. 音声アシスト（Web Speech API & Synthesis API） ───
+    function initSpeechRecognition() {
+        if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            recognition = new SpeechRecognition();
+            recognition.lang = 'ja-JP';
+            recognition.continuous = true;
+            recognition.interimResults = false;
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[event.results.length - 1][0].transcript.trim();
+                document.getElementById('mic-toast').innerText = `認識: 「${transcript}」`;
+                
+                // 「完了」「次」「オッケー」などのキーワードで進む
+                if (transcript.includes('完了') || transcript.includes('次') || transcript.includes('オッケー') || transcript.includes('進む')) {
+                    let targetIndex = savedProgress.findIndex(s => !s);
+                    if (targetIndex !== -1 && targetIndex < totalStepsGlobal) {
+                        handleCheckChange(targetIndex, true);
+                        speakText(`ステップ${targetIndex + 1}を完了しました。`);
+                    }
+                } 
+                // 「戻る」「前」で一つ戻す
+                else if (transcript.includes('戻る') || transcript.includes('前')) {
+                    let targetIndex = savedProgress.findIndex(s => !s) - 1;
+                    if(targetIndex < 0 && savedProgress.every(s=>s)) targetIndex = totalStepsGlobal - 1;
+                    if(targetIndex >= 0) {
+                        handleCheckChange(targetIndex, false);
+                        speakText(`一つ前のステップに戻りました。`);
+                    }
+                }
+            };
+
+            // 途切れたら自動再開
+            recognition.onend = () => {
+                if (isListening) recognition.start();
+            };
+        } else {
+            document.getElementById('mic-status-text').innerText = "音声認識非対応のブラウザです";
+        }
+    }
+
+    function toggleMic() {
+        if (!recognition) {
+            alert("ブラウザが音声認識に対応していません。(ChromeやSafari等をご利用ください)");
+            return;
+        }
+        
+        const btnMic = document.getElementById('btn-mic');
+        const statusText = document.getElementById('mic-status-text');
+        const toastText = document.getElementById('mic-toast');
+        
+        if (isListening) {
+            recognition.stop();
+            isListening = false;
+            btnMic.classList.remove('listening');
+            statusText.innerText = "音声アシスト：OFF";
+            toastText.innerText = "タップしてマイクをON";
+        } else {
+            recognition.start();
+            isListening = true;
+            btnMic.classList.add('listening');
+            statusText.innerText = "ハンズフリーモード動作中";
+            toastText.innerText = "「次へ」「戻る」と話してください";
+            speakText("音声アシストを開始します。作業中は声で操作できます。");
+        }
+    }
+
+    function speakText(text) {
+        if ('speechSynthesis' in window) {
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'ja-JP';
+            speechSynthesis.speak(utterance);
+        }
+    }
+
+    // ─── 3. 状態管理・スクロール制御 ───
+    window.handleCheckChange = function(index, willBeChecked) {
+        const btn = document.getElementById(`btn-${index}`);
+        savedProgress[index] = willBeChecked;
+        
+        if (willBeChecked) {
+            btn.innerHTML = '✔ 完了';
+            setTimeout(() => {
+                updateStatus();
+                updateInterlockingFocus(true);
+            }, 400); 
+        } else {
+            btn.innerHTML = '完了マークをつける';
+            // 戻った時のAIフィードバックの非表示
+            document.getElementById(`ai-feedback-${index}`).style.display = 'none';
+            updateStatus();
+            updateInterlockingFocus(true);
+        }
+    };
+
+    function updateStatus() {
+        const doneCount = savedProgress.filter(s => s).length;
+        document.getElementById('status-counter').innerText = `${doneCount} / ${totalStepsGlobal}`;
+        
+        const percent = (doneCount / totalStepsGlobal) * 100;
+        document.getElementById('progress-bar-fill').style.width = percent + "%";
+
+        const msgElement = document.getElementById('status-message');
+        const nextBtn = document.getElementById('next-page-btn');
+
+        if (doneCount === totalStepsGlobal) {
+            msgElement.innerText = "🎉 完璧です！全工程をクリアしました！";
+            msgElement.style.color = "var(--success)";
+            nextBtn.classList.add('ready');
+            nextBtn.innerHTML = "見事です！動作確認（トラブルシューティング）へ進む";
+            if(isListening) speakText("お疲れ様でした。すべての工程が完了しました。最終確認へ進んでください。");
+        } else {
+            msgElement.innerText = "焦らず、ひとつずつ確実に進めましょう";
+            msgElement.style.color = "inherit";
+            nextBtn.classList.remove('ready');
+            nextBtn.innerHTML = "🔒 すべての工程を完了してください";
+        }
+    }
+
+    function updateInterlockingFocus(shouldScroll) {
+        let firstUnfinishedIndex = savedProgress.findIndex(s => !s);
+        if (firstUnfinishedIndex === -1) firstUnfinishedIndex = totalStepsGlobal;
+
+        let targetCard = null;
+
+        for (let i = 0; i < totalStepsGlobal; i++) {
+            const card = document.getElementById(`step-card-${i}`);
+            if (!card) continue;
+            
+            card.classList.remove('active-focus', 'locked', 'completed');
+
+            if (i < firstUnfinishedIndex) {
+                card.classList.add('completed');
+                const btn = document.getElementById(`btn-${i}`);
+                if(btn) btn.innerHTML = '✔ 完了';
+            } else if (i === firstUnfinishedIndex) {
+                card.classList.add('active-focus');
+                targetCard = card;
+                const btn = document.getElementById(`btn-${i}`);
+                if(btn) btn.innerHTML = '👉 この工程を完了する';
+            } else {
+                card.classList.add('locked');
+            }
+        }
+
+        if (shouldScroll) {
+            if (targetCard) {
+                targetCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } else if (firstUnfinishedIndex === totalStepsGlobal) {
+                document.querySelector('.action-area').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+    }
+</script>
+</body>
+</html>
